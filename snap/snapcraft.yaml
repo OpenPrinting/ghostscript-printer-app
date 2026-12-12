@@ -930,6 +930,9 @@ parts:
       # Set config file path (we copy the config file to an editable place
       # on server startup)
       perl -p -i -e 's:(\s+)SYSCONFDIR "(/pnm2ppa\.):\1"/var/snap/ghostscript-printer-app/common/pnm2ppa\2:' pnm2ppa.h
+      # The GCC 15 fix uses bool, which is only a keyword since C23, the
+      # GCC of core22 needs stdbool.h for it
+      perl -p -i -e 's:^(#define BOOLEAN bool):#include <stdbool.h>\n\1:' global.h
       # Update config.guess/config.sub, pnm2ppa seems to be of pre-arm64 era
       cp /usr/share/misc/config.* .
       craftctl default
