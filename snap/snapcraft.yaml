@@ -773,6 +773,7 @@ parts:
       - libusb-1.0-0-dev
       - perl-base
       - python3
+      - python3-setuptools
       - xz-utils
       - pyppd
     stage-packages:
@@ -815,7 +816,8 @@ parts:
     plugin: make
     override-build: |
       set -eux
-      make -j2
+      # Pre-C99 code, GCC 14 and newer reject it in their default C mode
+      make -j2 CC="gcc -std=gnu89"
       mkdir -p $CRAFT_PART_INSTALL/usr/bin
       cp c2050 $CRAFT_PART_INSTALL/usr/bin
     stage-packages:
@@ -843,7 +845,8 @@ parts:
     plugin: make
     override-build: |
       set -eux
-      make -j2
+      # Pre-C99 code, GCC 14 and newer reject it in their default C mode
+      make -j2 CC="gcc -std=gnu89"
       mkdir -p $CRAFT_PART_INSTALL/usr/bin
       cp cjet $CRAFT_PART_INSTALL/usr/bin
     prime:
