@@ -347,6 +347,32 @@ parts:
       - -usr/lib/*/libicuuc.*
       - -usr/lib/*/libicui18n.*
 
+  pdfio:
+    source: https://github.com/michaelrsweet/pdfio.git
+    source-tag: 'v1.6.7'
+    source-depth: 1
+# ext:updatesnap
+#   version-format:
+#     lower-than: '2'
+#     no-9x-revisions: true
+    plugin: autotools
+    autotools-configure-parameters:
+      - --prefix=/usr
+      # Prevent the libraries from being put into lib64
+      - --libdir=/usr/lib
+    build-packages:
+      - libpng-dev
+      - zlib1g-dev
+    stage-packages:
+      - libpng16-16
+    stage:
+      # The *.la file which gets installed by "make install" contains a
+      # wrong prefix, breaking parts of this Snap which use this library
+      - -usr/lib/lib*.la
+    prime:
+      - usr/lib/lib*.so*
+      - usr/lib/*/lib*.so*
+
   libcupsfilters:
     source: https://github.com/OpenPrinting/libcupsfilters
     source-type: git
@@ -363,6 +389,8 @@ parts:
       - --prefix=/usr
       - --disable-avahi
       - --disable-mutool
+      # libjxl is not available in Ubuntu 22.04 (core22)
+      - --without-jpegxl
     build-packages:
       - gettext
       - autoconf
@@ -412,7 +440,7 @@ parts:
       - usr/lib/*/nss
       # Reported unused by snapcraft linter
       - -usr/lib/*/libssl3.*
-    after: [cups, qpdf, ghostscript]
+    after: [cups, qpdf, ghostscript, pdfio]
 
   libppd:
     source: https://github.com/OpenPrinting/libppd
