@@ -1,5 +1,5 @@
 name: ghostscript-printer-app
-base: core22
+base: core26
 version: '10.08.1-1'
 grade: stable
 summary: Ghostscript Printer Application
@@ -12,11 +12,11 @@ confinement: strict
 adopt-info: ghostscript
 
 # Only build on the architectures supported
-architectures:
-  - build-on: amd64
-  - build-on: arm64
-  - build-on: armhf
-  - build-on: riscv64
+platforms:
+  amd64:
+  arm64:
+  armhf:
+  riscv64:
 
 apps:
   ghostscript-printer-app-server:
@@ -82,7 +82,7 @@ parts:
       # We have libavahi-client3 already in this Snap via the "cups" part,
       # so here we do not stage it again to avoid any file clashes.
       #- libavahi-client3
-      - libpng16-16
+      - libpng16-16t64
       - libusb-1.0-0
     prime:
       - -etc/fonts
@@ -146,54 +146,6 @@ parts:
       - -snap
     after: [cups, pappl, libcupsfilters, libppd]
 
-  qpdf:
-    source: https://github.com/qpdf/qpdf
-    source-type: git
-    source-tag: 'v11.10.1'
-    source-depth: 1
-# ext:updatesnap
-#   version-format:
-#     lower-than: '12'
-#     no-9x-revisions: true
-    plugin: cmake
-    cmake-parameters:
-      - -DCMAKE_INSTALL_PREFIX=/
-      - -DCMAKE_BUILD_RPATH_USE_ORIGIN=1
-      - -DUSE_IMPLICIT_CRYPTO=0
-      - -DREQUIRE_CRYPTO_GNUTLS=1
-      - -DSHOW_FAILED_TEST_OUTPUT=1
-      - -DCMAKE_BUILD_TYPE=RelWithDebInfo
-      - -DQTEST_COLOR=0
-    build-packages:
-      - cmake
-      - g++
-      - libjpeg-dev
-      - zlib1g-dev
-      - libgnutls28-dev
-    stage-packages:
-      - libjpeg-turbo8
-    stage:
-      # The *.la file which gets installed by "make install" contains a
-      # wrong prefix, breaking parts of this Snap which use this library
-      - -usr/lib/lib*.la
-    prime:
-      - lib/*/lib*.so*
-      - usr/lib/lib*.so*
-      - usr/lib/*/lib*.so*
-      - -etc/fonts
-      - -var
-      - -usr/include
-      - -share/man
-      - -share/doc
-      - -share/lintian
-      - -usr/share/fonts
-      - -usr/share/man
-      - -usr/share/doc
-      - -usr/share/doc-base
-      - -usr/share/lintian
-      - -usr/lib/libqpdf.a
-      - -usr/lib/libqpdf.la
-      - -usr/lib/pkgconfig
 
   ghostscript:
     #source: https://git.ghostscript.com/ghostpdl.git
@@ -220,10 +172,10 @@ parts:
     build-packages:
       - curl
     stage-packages:
-      - libpaper1
+      - libpaper2
       - libfontconfig1
       - libfreetype6
-      - libpng16-16
+      - libpng16-16t64
     prime:
       - usr/bin/gs
       - lib/*/lib*.so*
@@ -308,7 +260,7 @@ parts:
       - libavahi-compat-libdnssd-dev
       - libdbus-1-dev
       - libfontconfig1-dev
-      - libfreetype6-dev
+      - libfreetype-dev
       - libgnutls28-dev
       - libjpeg-dev
       - libldap2-dev
@@ -322,7 +274,7 @@ parts:
       - libusb-1.0-0
       - libavahi-common3
       - libavahi-client3
-      - libicu70
+      - libicu78
     prime:
       - -etc/fonts
       - -var
@@ -364,7 +316,7 @@ parts:
       - libpng-dev
       - zlib1g-dev
     stage-packages:
-      - libpng16-16
+      - libpng16-16t64
     stage:
       # The *.la file which gets installed by "make install" contains a
       # wrong prefix, breaking parts of this Snap which use this library
@@ -389,8 +341,6 @@ parts:
       - --prefix=/usr
       - --disable-avahi
       - --disable-mutool
-      # libjxl is not available in Ubuntu 22.04 (core22)
-      - --without-jpegxl
     build-packages:
       - gettext
       - autoconf
@@ -400,25 +350,24 @@ parts:
       - g++
       - sharutils
       - liblcms2-dev
-      - libpoppler-cpp-dev
       - libpng-dev
       - libjpeg-dev
-      - libtiff5-dev
+      - libtiff-dev
       - zlib1g-dev
       - libfontconfig1-dev
       - libdbus-1-dev
       - libexif-dev
+      - libjxl-dev
     stage-packages:
-      - libpoppler-cpp0v5
       - libjbig0
       - liblcms2-2
       - libnspr4
       - libnss3
       - libopenjp2-7
-      - libpoppler118
-      - libtiff5
+      - libtiff6
       - libwebp7
       - libexif12
+      - libjxl0.11
     stage:
       # The *.la file which gets installed by "make install" contains a
       # wrong prefix, breaking parts of this Snap which use this library
@@ -440,7 +389,7 @@ parts:
       - usr/lib/*/nss
       # Reported unused by snapcraft linter
       - -usr/lib/*/libssl3.*
-    after: [cups, qpdf, ghostscript, pdfio]
+    after: [cups, ghostscript, pdfio]
 
   libppd:
     source: https://github.com/OpenPrinting/libppd
@@ -502,6 +451,12 @@ parts:
 #     no-9x-revisions: true
     plugin: autotools
     # To find the libraries built in this Snap
+    override-pull: |
+      set -eux
+      # Do the actual pull task
+      craftctl default
+      # Patch to fix build with GCC 15, to be removed on next upstream release of cups-filters
+      patch -p1 < $CRAFT_PROJECT_DIR/patches/fix-gcc15-ftbfs.patch
     build-environment:
       - LD_LIBRARY_PATH: "${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$CRAFT_STAGE/usr/lib"
     # We need foomatic-rip (for the Foomatic PPDs for the Ghostscript drivers
@@ -581,7 +536,7 @@ parts:
       - -usr/lib/*/libxcb.*
       - -usr/lib/*/libxcb-render.*
       - -usr/lib/*/libxcb-shm.*
-    after: [cups, qpdf, ghostscript, pyppd, libcupsfilters, libppd]
+    after: [cups, ghostscript, pyppd, libcupsfilters, libppd]
 
   pyppd:
     source: https://github.com/OpenPrinting/pyppd
@@ -809,7 +764,7 @@ parts:
       - xz-utils
       - pyppd
     stage-packages:
-      - libsnmp40
+      - libsnmp40t64
     organize:
       snap/ghostscript-printer-app/current/etc/hp/hplip.conf: etc/hp/hplip.conf
     prime:
@@ -854,8 +809,8 @@ parts:
     stage-packages:
       - libjbig0
       - libjpeg-turbo8
-      - libpng16-16
-      - libtiff5
+      - libpng16-16t64
+      - libtiff6
       - libwebp7
     prime:
       - usr/bin/c2050
@@ -930,9 +885,6 @@ parts:
       # Set config file path (we copy the config file to an editable place
       # on server startup)
       perl -p -i -e 's:(\s+)SYSCONFDIR "(/pnm2ppa\.):\1"/var/snap/ghostscript-printer-app/common/pnm2ppa\2:' pnm2ppa.h
-      # The GCC 15 fix uses bool, which is only a keyword since C23, the
-      # GCC of core22 needs stdbool.h for it
-      perl -p -i -e 's:^(#define BOOLEAN bool):#include <stdbool.h>\n\1:' global.h
       # Update config.guess/config.sub, pnm2ppa seems to be of pre-arm64 era
       cp /usr/share/misc/config.* .
       craftctl default
@@ -1467,7 +1419,7 @@ parts:
       - libusb-1.0-0
       - libjbig0
       - liblcms2-2
-      - libtiff5
+      - libtiff6
       - libwebp7
     stage:
       - -usr/lib/ghostscript-printer-app
