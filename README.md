@@ -342,7 +342,7 @@ it away) and restart the Snap to get it restored.
 
 ## THE ROCK (OCI CONTAINER IMAGE)
 
-### Install from Docker Hub
+### Install from the GitHub Container Registry
 #### Prerequisites
 
 1. **Docker Installed**: Ensure Docker is installed on your system. You can download it from the [official Docker website](https://www.docker.com/get-started).
@@ -352,10 +352,7 @@ it away) and restart the Snap to get it restored.
 
 #### Step-by-Step Guide
 
-You can pull the `ghostscript-printer-app` Docker image from either the GitHub Container Registry or Docker Hub.
-
-**From GitHub Container Registry** <br>
-To pull the image from the GitHub Container Registry, run the following command:
+To pull the `ghostscript-printer-app` image from the GitHub Container Registry, run the following command:
 ```sh
   sudo docker pull ghcr.io/openprinting/ghostscript-printer-app:latest
 ```
@@ -375,29 +372,6 @@ To run the container after pulling the image from the GitHub Container Registry,
       -v /dev/bus/usb:/dev/bus/usb:ro \
       --device-cgroup-rule='c 189:* rmw' \
       ghcr.io/openprinting/ghostscript-printer-app:latest
-```
-
-**From Docker Hub** <br>
-Alternatively, you can pull the image from Docker Hub, by running:
-```sh
-  sudo docker pull openprinting/ghostscript-printer-app
-```
-
-Create a Docker volume:
-```sh
-  sudo docker volume create ghostscript-printer-app
-```
-
-To run the container after pulling the image from Docker Hub, use:
-```sh
-  sudo docker run -d \
-      --name ghostscript-printer-app \
-      --network host \
-      -e PORT=<port> \
-      -v ghostscript-printer-app:/var/lib/ghostscript-printer-app \
-      -v /dev/bus/usb:/dev/bus/usb:ro \
-      --device-cgroup-rule='c 189:* rmw' \
-      openprinting/ghostscript-printer-app:latest
 ```
 
 - `PORT` is an optional environment variable used to start the printer-app on a specified port. If not provided, it will start on the default port 8000 or, if port 8000 is busy, on 8001 and so on.
