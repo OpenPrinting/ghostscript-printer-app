@@ -5,7 +5,10 @@ After=network-online.target
 Wants=network-online.target
 
 [Container]
-Image=ghcr.io/openprinting/ghostscript-printer-app:latest
+# Build this tag from the Containerfile as the user running the service.
+# The registry's latest tag can point to the Rockcraft image.
+Image=localhost/ghostscript-printer-app:local
+Pull=never
 ContainerName=ghostscript-printer-app
 Network=host
 AddDevice=/dev/bus/usb:/dev/bus/usb:rwm

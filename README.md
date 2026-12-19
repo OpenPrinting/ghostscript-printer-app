@@ -357,42 +357,54 @@ The modern, recommended way to deploy the Ghostscript Printer Application on imm
 
 Systemd Quadlet is the declarative, systemd-native way to run Podman containers on modern Linux desktops.
 
-#### 1. Install the Quadlet File
+#### 1. Build the local image and install the user Quadlet
 
-Copy the provided Quadlet configuration to your user systemd directory:
+For a fresh installation, run these commands from the repository root
+as the user who will run the service. The Quadlet uses the local
+Containerfile build. The registry's `latest` tag can point to the
+Rockcraft image. With `Pull=never`, startup fails if the local image
+is missing.
+
+If you already have a unit, review its image and volume settings before
+upgrading. The following commands stop if the unit already exists.
 
 ```sh
-mkdir -p ~/.config/containers/systemd/
-cp packaging/quadlet/ghostscript-printer-app.container ~/.config/containers/systemd/
+(
+    dir="${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd"
+    unit="$dir/ghostscript-printer-app.container"
+    if [ -e "$unit" ] || [ -L "$unit" ]; then
+        echo "Existing Quadlet at $unit" >&2
+        exit 1
+    fi
+    podman build -f Containerfile -t localhost/ghostscript-printer-app:local . &&
+    mkdir -p "$dir" &&
+    set -C &&
+    cat packaging/quadlet/ghostscript-printer-app.container > "$unit"
+)
 ```
-
-*(For a system-wide service across all users, copy to `/etc/containers/systemd/` instead).*
-
-> [!NOTE]
-> **Image reference:** The Quadlet file defaults to `Image=ghcr.io/openprinting/ghostscript-printer-app:latest`. If you built the container image locally with the tag `ghostscript-printer-app:latest`, update the `Image=` line in `~/.config/containers/systemd/ghostscript-printer-app.container` to `Image=localhost/ghostscript-printer-app:latest` (or `ghostscript-printer-app:latest`).
 
 #### 2. Reload and Start the Service
 
-Tell systemd to generate the service and start it:
+Continue only after the build and installation succeed.
 
 ```sh
-# Reload systemd generator to create the service
-systemctl --user daemon-reload
-
-# Start the Printer Application
-systemctl --user start ghostscript-printer-app
-
-# Check status
-systemctl --user status ghostscript-printer-app
+systemctl --user daemon-reload &&
+systemctl --user start ghostscript-printer-app.service &&
+systemctl --user status ghostscript-printer-app.service
 ```
 
-#### 3. Enable Autostart on Boot
+#### 3. Verify the running image
 
-To start the container automatically on system login:
+The two IDs should match. If they differ, check the installed unit's
+`Image=` setting and make sure you built the image as the same user.
 
 ```sh
-systemctl --user enable ghostscript-printer-app
+podman image inspect --format '{{.Id}}' localhost/ghostscript-printer-app:local
+podman container inspect --format '{{.Image}}' ghostscript-printer-app
 ```
+
+Quadlet applies `WantedBy=default.target` on reload. The service starts
+with your user session. You do not need to enable the generated service.
 
 ---
 
@@ -404,10 +416,10 @@ If you are not using Quadlets, you can build and run the container directly with
 
 ```sh
 # Using Podman
-podman build -f Containerfile -t ghostscript-printer-app:latest .
+podman build -f Containerfile -t localhost/ghostscript-printer-app:local .
 
 # Using Docker
-docker build -f Containerfile -t ghostscript-printer-app:latest .
+docker build -f Containerfile -t localhost/ghostscript-printer-app:local .
 ```
 
 #### 2. Run the Container
@@ -419,10 +431,10 @@ podman volume create ghostscript-printer-app-data
 podman volume create ghostscript-printer-app-spool
 ```
 
-Start the container with host network and device access:
+After a successful build, start the container with the same engine:
 
 ```sh
-podman run -d \
+podman run -d --pull=never \
     --name ghostscript-printer-app \
     --network host \
     --cap-drop=ALL \
@@ -430,7 +442,7 @@ podman run -d \
     -v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro \
     -v ghostscript-printer-app-data:/var/lib/ghostscript-printer-app \
     -v ghostscript-printer-app-spool:/var/spool/ghostscript-printer-app \
-    ghostscript-printer-app:latest
+    localhost/ghostscript-printer-app:local
 ```
 
 *(Replace `podman` with `docker` if using Docker).*
@@ -479,6 +491,9 @@ http://localhost:8000/
 ---
 
 ## THE ROCK (OCI CONTAINER IMAGE)
+
+The following instructions use the separate Rockcraft image. The Quadlet
+above uses the local Containerfile build.
 
 ### Install from Docker Hub
 #### Prerequisites
