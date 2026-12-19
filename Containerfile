@@ -95,6 +95,7 @@ RUN microdnf install -y \
     ghostscript \
     foomatic-db \
     foomatic-db-ppds \
+    foomatic \
     shadow-utils \
     && microdnf clean all
 
