@@ -352,15 +352,62 @@ to freshly installed state and PPD directories.
 
 The examples use host networking, port 8000 and a read-only mount of
 the host system bus. Discovery needs a running Avahi service and
-permission to use it. SELinux or AppArmor may block discovery even
-when the web interface works. Check the service logs for DNS-SD errors
-and verify the queue from another machine. Keep host confinement enabled.
+permission to use it. The runtime's default confinement stays enabled.
+If the host policy restricts access to Avahi, review the
+[SELinux](#selinux-discovery) or [Docker AppArmor](#docker-apparmor-discovery)
+instructions before starting the container. Apply the same launch options
+when testing an upgrade.
 
 **Upgrading?** Podman's `:U` option recursively changes ownership.
 Use it only on dedicated, private volumes. Do not apply it to shared
 storage or host directories. If you have existing volumes, follow
 [the upgrade procedure](#upgrading-an-existing-installation) before
 starting the new unit or either direct command.
+
+### SELinux discovery
+
+On enforcing hosts such as Fedora, the default container label can
+prevent access to the system bus socket. To use the app-specific type,
+install `container-selinux` on the host. Then load the
+[app policy](packaging/selinux/ghostscript_printer_app.cil) from the
+repository root.
+
+```sh
+sudo semodule -i packaging/selinux/ghostscript_printer_app.cil
+```
+
+Once installation succeeds, select the type for this application.
+
+- **Quadlet** — After installing the user Quadlet below, uncomment
+  `SecurityLabelType=ghostscript_printer_app_t` in the installed user
+  unit before reloading systemd. Restart the service if already running.
+- **Direct Podman** — Add `--security-opt label=type:ghostscript_printer_app_t`
+  before the image name in the run command.
+- **Docker with SELinux** — Use the same option only if
+  `docker info --format '{{json .SecurityOptions}}'` includes `name=selinux`.
+
+After startup, check that
+`podman inspect --format '{{.ProcessLabel}}' ghostscript-printer-app`
+shows `ghostscript_printer_app_t`. For Docker, use `docker inspect` instead.
+
+### Docker AppArmor discovery
+
+On Ubuntu systems where AppArmor mediates D-Bus, Docker's default
+profile can block registration with Avahi. Review the
+[app profile](packaging/apparmor/docker-ghostscript-printer-app) and
+load it from the repository root before using it with Docker.
+
+```sh
+sudo install -m 0644 packaging/apparmor/docker-ghostscript-printer-app /etc/apparmor.d/ &&
+sudo apparmor_parser -r -W /etc/apparmor.d/docker-ghostscript-printer-app
+```
+
+After a successful load, add
+`--security-opt apparmor=docker-ghostscript-printer-app` before the image
+name in the Docker run command. Verify that
+`docker inspect --format '{{.AppArmorProfile}}' ghostscript-printer-app`
+returns `docker-ghostscript-printer-app`. Changing a run option requires
+recreating the container with the same volumes.
 
 ### Rootless Podman with systemd Quadlet
 
@@ -402,6 +449,9 @@ upgrading. The following commands stop if the unit already exists.
 ```
 
 #### 2. Reload and Start the Service
+
+If using the [SELinux policy](#selinux-discovery), enable its type in
+the installed unit now.
 
 Continue only after the build and installation succeed. Preparing the
 image for `keep-id` can take several minutes on first use. The unit
@@ -572,6 +622,20 @@ http://localhost:8000/
    ```sh
    -v /path/to/my/ppds:/usr/share/ppd/custom:ro
    ```
+
+### Verify discovery and printing
+
+After adding a queue, look for it from another machine on the same
+network using the printer settings or `ippfind`. Print through the
+discovered queue and repeat after a restart. If direct IPP works but
+the queue is missing, check Avahi, multicast connectivity and the
+container logs for DNS-SD errors. For policy denials, check the host
+audit log with `sudo ausearch -m AVC,USER_AVC -ts recent` if available.
+
+Also select **Print Test Page** in the queue's web interface and confirm
+the page reaches the printer. The confirmation banner alone does not
+prove delivery. If the log reports a missing `testpage.pdf`, verify the
+running image and rebuild it from the current Containerfile.
 
 ---
 

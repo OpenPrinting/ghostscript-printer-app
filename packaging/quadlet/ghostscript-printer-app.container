@@ -24,6 +24,9 @@ Volume=/run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro
 Volume=ghostscript-printer-app-data:/var/lib/ghostscript-printer-app:U
 Volume=ghostscript-printer-app-spool:/var/spool/ghostscript-printer-app:U
 DropCapability=ALL
+# Keep the default container label unless the SELinux discovery policy
+# in the README has been installed on this host.
+#SecurityLabelType=ghostscript_printer_app_t
 
 [Service]
 Restart=on-failure

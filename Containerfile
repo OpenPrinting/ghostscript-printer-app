@@ -105,6 +105,8 @@ COPY --from=builder /usr/lib64/libcupsfilters* /usr/lib64/
 COPY --from=builder /usr/lib64/libppd* /usr/lib64/
 COPY --from=builder /usr/lib64/libpappl-retrofit* /usr/lib64/
 COPY --from=builder /build/rootfs/ /
+# The web test page uses PAPPL Retrofit's PDF, as in the Rockcraft package.
+COPY --from=builder /usr/share/legacy-printer-app/testpage.pdf /usr/share/ghostscript-printer-app/testpage.pdf
 
 RUN ldconfig
 
