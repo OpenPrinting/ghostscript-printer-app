@@ -108,9 +108,19 @@ COPY --from=builder /build/rootfs/ /
 
 RUN ldconfig
 
+# Let the host user write through lp and inherit that group in new directories.
 RUN useradd -r -u 1001 -g lp -d /var/run/ghostscript-printer-app -s /sbin/nologin printer-app \
-    && mkdir -p /var/run/ghostscript-printer-app /var/spool/ghostscript-printer-app /var/lib/ghostscript-printer-app \
-    && chown -R 1001:lp /var/run/ghostscript-printer-app /var/spool/ghostscript-printer-app /var/lib/ghostscript-printer-app
+    && mkdir -p /var/run/ghostscript-printer-app /var/spool/ghostscript-printer-app /var/lib/ghostscript-printer-app/ppd \
+    && chown -R 1001:lp /var/run/ghostscript-printer-app /var/spool/ghostscript-printer-app /var/lib/ghostscript-printer-app \
+    && chmod 2775 /var/run/ghostscript-printer-app /var/spool/ghostscript-printer-app \
+                  /var/lib/ghostscript-printer-app /var/lib/ghostscript-printer-app/ppd
+
+# Fedora restricts these backends to root. Keep the packaged files intact.
+ENV BACKEND_DIR=/usr/libexec/ghostscript-printer-app/backend
+RUN install -d -m 0755 "$BACKEND_DIR" \
+    && cp -a /usr/lib/cups/backend/. "$BACKEND_DIR/" \
+    && chgrp lp "$BACKEND_DIR/ipp" "$BACKEND_DIR/lpd" "$BACKEND_DIR/usb" \
+    && chmod g+x "$BACKEND_DIR/ipp" "$BACKEND_DIR/lpd" "$BACKEND_DIR/usb"
 
 USER 1001:lp
 WORKDIR /var/run/ghostscript-printer-app
