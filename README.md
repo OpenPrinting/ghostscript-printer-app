@@ -340,7 +340,318 @@ If you mess up any configuration file under
 `/var/snap/ghostscript-printer-app/common/`, simply delete it (or move
 it away) and restart the Snap to get it restored.
 
+## CLOUD-NATIVE OCI CONTAINER & SYSTEMD QUADLET (RECOMMENDED)
+
+### Before you start
+
+Use one of the deployment methods below. Run the rootless Podman
+commands as your login user. The image defaults to `1001:lp`, but the
+launch commands use your host UID and GID so the system bus sees your
+identity. The image's supplementary `lp` group provides write access
+to freshly installed state and PPD directories.
+
+The examples use host networking, port 8000 and a read-only mount of
+the host system bus. Discovery needs a running Avahi service and
+permission to use it. The runtime's default confinement stays enabled.
+If the host policy restricts access to Avahi, review the
+[SELinux](#selinux-discovery) or [Docker AppArmor](#docker-apparmor-discovery)
+instructions before starting the container. Apply the same launch options
+when testing an upgrade.
+
+**Upgrading?** Podman's `:U` option recursively changes ownership.
+Use it only on dedicated, private volumes. Do not apply it to shared
+storage or host directories. If you have existing volumes, follow
+[the upgrade procedure](#upgrading-an-existing-installation) before
+starting the new unit or either direct command.
+
+### SELinux discovery
+
+On enforcing hosts such as Fedora, the default container label can
+prevent access to the system bus socket. To use the app-specific type,
+install `container-selinux` on the host. Then load the
+[app policy](packaging/selinux/ghostscript_printer_app.cil) from the
+repository root.
+
+```sh
+sudo semodule -i packaging/selinux/ghostscript_printer_app.cil
+```
+
+Once installation succeeds, select the type for this application.
+
+- **Quadlet** — After installing the user Quadlet below, uncomment
+  `SecurityLabelType=ghostscript_printer_app_t` in the installed user
+  unit before reloading systemd. Restart the service if already running.
+- **Direct Podman** — Add `--security-opt label=type:ghostscript_printer_app_t`
+  before the image name in the run command.
+- **Docker with SELinux** — Use the same option only if
+  `docker info --format '{{json .SecurityOptions}}'` includes `name=selinux`.
+
+After startup, check that
+`podman inspect --format '{{.ProcessLabel}}' ghostscript-printer-app`
+shows `ghostscript_printer_app_t`. For Docker, use `docker inspect` instead.
+
+### Docker AppArmor discovery
+
+On Ubuntu systems where AppArmor mediates D-Bus, Docker's default
+profile can block registration with Avahi. Review the
+[app profile](packaging/apparmor/docker-ghostscript-printer-app) and
+load it from the repository root before using it with Docker.
+
+```sh
+sudo install -m 0644 packaging/apparmor/docker-ghostscript-printer-app /etc/apparmor.d/ &&
+sudo apparmor_parser -r -W /etc/apparmor.d/docker-ghostscript-printer-app
+```
+
+After a successful load, add
+`--security-opt apparmor=docker-ghostscript-printer-app` before the image
+name in the Docker run command. Verify that
+`docker inspect --format '{{.AppArmorProfile}}' ghostscript-printer-app`
+returns `docker-ghostscript-printer-app`. Changing a run option requires
+recreating the container with the same volumes.
+
+### Rootless Podman with systemd Quadlet
+
+Use the user manager with cgroups v2. The unit relies on `%U` and `%G`
+from the user session.
+
+#### 1. Build the local image and install the user Quadlet
+
+For a fresh installation, run these commands from the repository root
+as the user who will run the service. The Quadlet uses the local
+Containerfile build. The registry's `latest` tag can point to the
+Rockcraft image. With `Pull=never`, startup fails if the local image
+is missing.
+
+If you already have a unit, review its image and volume settings before
+upgrading. The following commands stop if the unit already exists.
+
+```sh
+(
+    dir="${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd"
+    unit="$dir/ghostscript-printer-app.container"
+    if [ -e "$unit" ] || [ -L "$unit" ]; then
+        echo "Existing Quadlet at $unit" >&2
+        exit 1
+    fi
+    for volume in ghostscript-printer-app-data ghostscript-printer-app-spool; do
+        if podman volume exists "$volume"; then
+            echo "Existing volume: $volume. Follow the upgrade procedure." >&2
+            exit 1
+        else
+            test "$?" -eq 1 || exit 1
+        fi
+    done
+    podman build -f Containerfile -t localhost/ghostscript-printer-app:local . &&
+    mkdir -p "$dir" &&
+    set -C &&
+    cat < packaging/quadlet/ghostscript-printer-app.container > "$unit"
+)
+```
+
+#### 2. Reload and Start the Service
+
+If using the [SELinux policy](#selinux-discovery), enable its type in
+the installed unit now.
+
+Continue only after the build and installation succeed. Preparing the
+image for `keep-id` can take several minutes on first use. The unit
+has no startup deadline. To check progress, use
+`journalctl --user -fu ghostscript-printer-app.service`.
+
+```sh
+systemctl --user daemon-reload &&
+systemctl --user start ghostscript-printer-app.service &&
+systemctl --user status ghostscript-printer-app.service
+```
+
+#### 3. Verify the running image
+
+The two IDs should match. If they differ, check the installed unit's
+`Image=` setting and make sure you built the image as the same user.
+
+```sh
+podman image inspect --format '{{.Id}}' localhost/ghostscript-printer-app:local
+podman container inspect --format '{{.Image}}' ghostscript-printer-app
+```
+
+Quadlet applies `WantedBy=default.target` on reload. The service starts
+with your user session. You do not need to enable the generated service.
+
+---
+
+### Rootless Podman without Quadlet
+
+For a fresh install, create two empty volumes. If either already exists,
+stop and use the upgrade procedure below. The runtime directory is a
+private tmpfs and its contents disappear on restart.
+
+```sh
+podman build -f Containerfile -t localhost/ghostscript-printer-app:local . &&
+podman volume create ghostscript-printer-app-data &&
+podman volume create ghostscript-printer-app-spool &&
+podman run -d --pull=never --name ghostscript-printer-app \
+    --network host --cap-drop=ALL \
+    --userns=keep-id --user "$(id -u):$(id -g)" --group-add lp \
+    --tmpfs /run/ghostscript-printer-app:rw,U,mode=0700 \
+    -v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro \
+    -v ghostscript-printer-app-data:/var/lib/ghostscript-printer-app:U \
+    -v ghostscript-printer-app-spool:/var/spool/ghostscript-printer-app:U \
+    localhost/ghostscript-printer-app:local
+```
+
+### Rootful Docker on Linux
+
+Run these commands as a regular user with access to the Docker daemon.
+Use a fresh pair of volume names. Docker reuses existing named volumes
+and does not apply Podman's `:U` ownership adjustment.
+
+```sh
+docker build -f Containerfile -t localhost/ghostscript-printer-app:local . &&
+docker run -d --pull=never --name ghostscript-printer-app \
+    --network host --cap-drop=ALL \
+    --user "$(id -u):$(id -g)" --group-add lp \
+    --tmpfs "/run/ghostscript-printer-app:rw,uid=$(id -u),gid=$(id -g),mode=0700" \
+    -v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro \
+    -v ghostscript-printer-app-data:/var/lib/ghostscript-printer-app \
+    -v ghostscript-printer-app-spool:/var/spool/ghostscript-printer-app \
+    localhost/ghostscript-printer-app:local
+```
+
+### USB printers
+
+The Quadlet includes `/dev/bus/usb` when present. For the direct
+commands, add `--device /dev/bus/usb:/dev/bus/usb:rwm` before the
+image name only if you need USB and the directory exists. The host
+user still needs permission to access the printer device.
+
+### Upgrading an existing installation
+
+Keep the original launch configuration, image and both volumes.
+Record the running image ID and actual mount names with
+`podman inspect ghostscript-printer-app` or `docker inspect ghostscript-printer-app`.
+Save the old image under a separate tag before rebuilding. Drain jobs,
+pause submissions and stop the old container or user service before
+copying. Keep it stopped during the trial.
+
+For **rootless Podman**, the following example assumes two dedicated
+local named volumes with the names shown, GNU tar, and the original
+user and UID mappings. For bind mounts, shared storage or volume
+plugins, use your storage provider's backup procedure. These steps
+do not migrate a Rockcraft deployment.
+
+From the new source directory, build the candidate under a different
+tag and make private backups. Stop on any error. Keep the printed
+backup location for recovery.
+
+```sh
+(
+    set -eu
+    podman build -f Containerfile -t localhost/ghostscript-printer-app:trial .
+    backup=$(mktemp -d "$HOME/ghostscript-upgrade.XXXXXXXX")
+    echo "Backup: $backup"
+    for part in data spool; do
+        src="ghostscript-printer-app-$part"
+        test "$(podman volume inspect --format '{{.Driver}} {{len .Options}}' "$src")" = "local 0"
+        writers=$(podman ps -q --filter "volume=$src")
+        if [ -n "$writers" ]; then
+            echo "Volume still in use: $src" >&2
+            exit 1
+        fi
+        path=$(podman volume inspect --format '{{.Mountpoint}}' "$src")
+        podman unshare tar --acls --xattrs --numeric-owner --one-file-system \
+            -cf - -C "$path" . > "$backup/$part.tar"
+    done
+    for part in data spool; do
+        dst="ghostscript-printer-app-trial-$part"
+        podman volume create "$dst"
+        # Initialize the empty volume before restoring its ownership and files.
+        podman run --rm --pull=never --network none --cap-drop=ALL \
+            -v "$dst:/restore" --entrypoint /bin/true localhost/ghostscript-printer-app:trial
+        path=$(podman volume inspect --format '{{.Mountpoint}}' "$dst")
+        podman unshare tar --acls --xattrs --numeric-owner --same-owner \
+            -xpf - -C "$path" < "$backup/$part.tar"
+    done
+)
+```
+
+Only after both copies succeed, run this trial on port 8000:
+
+```sh
+podman run -d --pull=never --name ghostscript-printer-app-trial \
+    --network host --cap-drop=ALL \
+    --userns=keep-id --user "$(id -u):$(id -g)" --group-add lp \
+    --tmpfs /run/ghostscript-printer-app:rw,U,mode=0700 \
+    -v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro \
+    -v ghostscript-printer-app-trial-data:/var/lib/ghostscript-printer-app:U \
+    -v ghostscript-printer-app-trial-spool:/var/spool/ghostscript-printer-app:U \
+    localhost/ghostscript-printer-app:trial
+```
+
+For **Docker**, use Docker's volume backup and restore procedure for
+both stopped volumes. Preserve numeric owners and modes. Restore to
+two new, empty volumes, and adjust only the copies to the UID and GID
+used by `--user`. Run the Docker example with the two copies, a
+separate trial tag and a distinct container name.
+
+Verify the queue identities, uploaded PPDs and settings. Save a change,
+print, restart the trial and verify again. To keep the upgrade, stop
+the trial and point your permanent configuration at the **tested copies**
+and new image. Keep the old service from starting at the same time.
+
+**Rollback.** If a step fails, stop the trial if running. Start the old
+service or container using the original image and untouched volume
+pair. If needed, restore both backups into new empty volumes with the
+old ownership and launch options. Do not remount the trial copies as
+the old user. Confirm the original queues and print again. Changes
+made during the trial stay on the copies.
+
+### Setting Up Printers & Web Interface
+
+Once running, access the web administration interface at:
+
+```text
+http://localhost:8000/
+```
+
+1. **Auto-Discovered Printers**: Check for network printers via DNS-SD and any accessible USB printers. Click **Add Printer** to set up a queue.
+2. **Adding Custom PPD Files**:
+   - In the web interface, go to the **Add PPD files** section to upload manufacturer PPDs directly through your browser.
+   - Uploaded PPDs are stored in `/var/lib/ghostscript-printer-app/ppd/` inside the container and persisted across restarts via the `ghostscript-printer-app-data` volume.
+3. **Mounting Existing Host PPD Directories**:
+   You can also mount an existing collection of PPD files into the container by adding a bind mount:
+   ```sh
+   -v /path/to/my/ppds:/usr/share/ppd/custom:ro
+   ```
+
+### Verify discovery and printing
+
+After adding a queue, look for it from another machine on the same
+network using the printer settings or `ippfind`. Print through the
+discovered queue and repeat after a restart. If direct IPP works but
+the queue is missing, check Avahi, multicast connectivity and the
+container logs for DNS-SD errors. For policy denials, check the host
+audit log with `sudo ausearch -m AVC,USER_AVC -ts recent` if available.
+
+Also select **Print Test Page** in the queue's web interface and confirm
+the page reaches the printer. The confirmation banner alone does not
+prove delivery. If the log reports a missing `testpage.pdf`, verify the
+running image and rebuild it from the current Containerfile.
+
+---
+
+### Notes for Developers & Maintainers
+
+- **PAPPL Version Compatibility**: The container builds against `https://github.com/michaelrsweet/pappl.git` tracking branch `v1.4.x`. `pappl-retrofit` officially targets the stable PAPPL 1.4.x ABI. When PAPPL 2.0.x reaches its first stable release and `pappl-retrofit` callback signatures are aligned upstream, the container will switch to tracking PAPPL 2.x.
+- **Dual CUPS Compatibility**: `ghostscript-printer-app.c` maintains dual compatibility across CUPS versions using preprocessor macros (`#if CUPS_VERSION_MAJOR >= 3`). This ensures that the application compiles cleanly against both `libcups3` (used in this OCI container) and `libcups2` (used in existing Snapcraft builds).
+- **Smoke Testing in CI**: The `.github/workflows/oci-container.yml` workflow builds the multi-stage image using Docker Buildx and executes an automated smoke test verifying HTTP `200 OK` on port 8000.
+
+---
+
 ## THE ROCK (OCI CONTAINER IMAGE)
+
+These instructions use the Rockcraft image published to the GitHub Container
+Registry. The Quadlet above uses `localhost/ghostscript-printer-app:local`,
+built from this repository's `Containerfile` by the user running the service.
 
 ### Install from the GitHub Container Registry
 #### Prerequisites

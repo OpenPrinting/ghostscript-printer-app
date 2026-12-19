@@ -1,0 +1,38 @@
+[Unit]
+Description=Ghostscript Printer Application
+Documentation=https://github.com/OpenPrinting/ghostscript-printer-app
+After=network-online.target
+Wants=network-online.target
+
+[Container]
+# Build this tag from the Containerfile as the user running the service.
+# The registry's latest tag can point to the Rockcraft image.
+Image=localhost/ghostscript-printer-app:local
+Pull=never
+ContainerName=ghostscript-printer-app
+Network=host
+# Use the login user's identity on the host system bus.
+UserNS=keep-id
+User=%U
+Group=%G
+# Quadlet 4.9 lacks GroupAdd=.
+PodmanArgs=--group-add=lp
+Tmpfs=/run/ghostscript-printer-app:rw,U,mode=0700
+AddDevice=-/dev/bus/usb:/dev/bus/usb:rwm
+Volume=/run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro
+# :U changes ownership recursively. Follow the README before upgrading.
+Volume=ghostscript-printer-app-data:/var/lib/ghostscript-printer-app:U
+Volume=ghostscript-printer-app-spool:/var/spool/ghostscript-printer-app:U
+DropCapability=ALL
+# Keep the default container label unless the SELinux discovery policy
+# in the README has been installed on this host.
+#SecurityLabelType=ghostscript_printer_app_t
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+# Preparing the image for keep-id can take several minutes on first use.
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=default.target
