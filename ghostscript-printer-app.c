@@ -155,17 +155,21 @@ main(int  argc,				// I - Number of command-line arguments
   spooling_conversions = cupsArrayNew(NULL, NULL);
 #endif
 
-  // Special conversion rule for fxlinuxprint driver (Fuji Xerox
-  // non-IPP-driverless PDF printers)
-  cupsArrayAdd(spooling_conversions, &ghostscript_convert_pdf_to_fx_pdf);
-
-  // Standard conversion rules
-  cupsArrayAdd(spooling_conversions, (void *)&PR_CONVERT_PDF_TO_PDF);
-  cupsArrayAdd(spooling_conversions, (void *)&PR_CONVERT_PDF_TO_RASTER);
-  cupsArrayAdd(spooling_conversions, (void *)&PR_CONVERT_PDF_TO_PS);
-  cupsArrayAdd(spooling_conversions, (void *)&PR_CONVERT_PS_TO_PS);
-  cupsArrayAdd(spooling_conversions, (void *)&PR_CONVERT_PS_TO_PDF);
-  cupsArrayAdd(spooling_conversions, (void *)&PR_CONVERT_PS_TO_RASTER);
+  if (!spooling_conversions ||
+      // Special conversion rule for fxlinuxprint driver (Fuji Xerox
+      // non-IPP-driverless PDF printers)
+      !cupsArrayAdd(spooling_conversions, &ghostscript_convert_pdf_to_fx_pdf) ||
+      // Standard conversion rules
+      !cupsArrayAdd(spooling_conversions, (void *)&PR_CONVERT_PDF_TO_PDF) ||
+      !cupsArrayAdd(spooling_conversions, (void *)&PR_CONVERT_PDF_TO_RASTER) ||
+      !cupsArrayAdd(spooling_conversions, (void *)&PR_CONVERT_PDF_TO_PS) ||
+      !cupsArrayAdd(spooling_conversions, (void *)&PR_CONVERT_PS_TO_PS) ||
+      !cupsArrayAdd(spooling_conversions, (void *)&PR_CONVERT_PS_TO_PDF) ||
+      !cupsArrayAdd(spooling_conversions, (void *)&PR_CONVERT_PS_TO_RASTER))
+  {
+    fprintf(stderr, "%s: Unable to allocate memory.\n", SYSTEM_PACKAGE_NAME);
+    return (1);
+  }
 
   // Array of stream formats, most desirables first
   //
@@ -177,9 +181,14 @@ main(int  argc,				// I - Number of command-line arguments
 #else
   stream_formats = cupsArrayNew(NULL, NULL);
 #endif
-  cupsArrayAdd(stream_formats, (void *)&PR_STREAM_CUPS_RASTER);
-  cupsArrayAdd(stream_formats, (void *)&PR_STREAM_POSTSCRIPT);
-  cupsArrayAdd(stream_formats, (void *)&PR_STREAM_PDF);
+  if (!stream_formats ||
+      !cupsArrayAdd(stream_formats, (void *)&PR_STREAM_CUPS_RASTER) ||
+      !cupsArrayAdd(stream_formats, (void *)&PR_STREAM_POSTSCRIPT) ||
+      !cupsArrayAdd(stream_formats, (void *)&PR_STREAM_PDF))
+  {
+    fprintf(stderr, "%s: Unable to allocate memory.\n", SYSTEM_PACKAGE_NAME);
+    return (1);
+  }
 
   // Array of regular expressions for driver priorization
   // For some printers the "(recommended)" is missing ...
@@ -188,29 +197,34 @@ main(int  argc,				// I - Number of command-line arguments
 #else
   driver_selection_regex_list = cupsArrayNew(NULL, NULL);
 #endif
-  cupsArrayAdd(driver_selection_regex_list, "-recommended-");
-  cupsArrayAdd(driver_selection_regex_list, "-pdf-");
-  cupsArrayAdd(driver_selection_regex_list, "-postscript-");
-  cupsArrayAdd(driver_selection_regex_list, "-pxlcolor-");
-  cupsArrayAdd(driver_selection_regex_list, "-hpijs-pcl-5-c-");
-  cupsArrayAdd(driver_selection_regex_list, "-cljet-5-");
-  cupsArrayAdd(driver_selection_regex_list, "-pxl-");
-  cupsArrayAdd(driver_selection_regex_list, "-pxlmono-");
-  cupsArrayAdd(driver_selection_regex_list, "-lj-5-gray-");
-  cupsArrayAdd(driver_selection_regex_list, "-lj-5-mono-");
-  cupsArrayAdd(driver_selection_regex_list, "-hl-1250-");
-  cupsArrayAdd(driver_selection_regex_list, "-hl-7-x-0-");
-  cupsArrayAdd(driver_selection_regex_list, "-hpijs-pcl-5-e-");
-  cupsArrayAdd(driver_selection_regex_list, "-pcl-5-");
-  cupsArrayAdd(driver_selection_regex_list, "-ljet-4-d-");
-  cupsArrayAdd(driver_selection_regex_list, "-ljet-4-");
-  cupsArrayAdd(driver_selection_regex_list, "-lj-4-dith");
-  cupsArrayAdd(driver_selection_regex_list, "-ljet-3-d-");
-  cupsArrayAdd(driver_selection_regex_list, "-ljet-3-");
-  cupsArrayAdd(driver_selection_regex_list, "-laserjet-");
-  cupsArrayAdd(driver_selection_regex_list, "-ljet-2-p-");
-  cupsArrayAdd(driver_selection_regex_list, "-ljetplus-");
-  cupsArrayAdd(driver_selection_regex_list, "-pcl-3-");
+  if (!driver_selection_regex_list ||
+      !cupsArrayAdd(driver_selection_regex_list, "-recommended-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-pdf-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-postscript-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-pxlcolor-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-hpijs-pcl-5-c-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-cljet-5-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-pxl-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-pxlmono-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-lj-5-gray-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-lj-5-mono-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-hl-1250-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-hl-7-x-0-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-hpijs-pcl-5-e-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-pcl-5-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-ljet-4-d-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-ljet-4-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-lj-4-dith") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-ljet-3-d-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-ljet-3-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-laserjet-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-ljet-2-p-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-ljetplus-") ||
+      !cupsArrayAdd(driver_selection_regex_list, "-pcl-3-"))
+  {
+    fprintf(stderr, "%s: Unable to allocate memory.\n", SYSTEM_PACKAGE_NAME);
+    return (1);
+  }
 
   // Configuration record of the Printer Application
   pr_printer_app_config_t printer_app_config =
