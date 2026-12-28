@@ -161,11 +161,15 @@ parts:
     plugin: autotools
     # As this Printer Application supports Ghostscript's built-in drivers,
     # we build them all.
+    # Since 10.08.0 "ALL" does not include the contributed drivers any more,
+    # they have to be requested by their groups. The devices of CANON_CONTRIB
+    # are listed one by one, as the group is empty in 10.08.x due to a typo.
+    # Ghostscript 10.09.0 is planned to drop all these drivers.
     autotools-configure-parameters:
       - --prefix=/usr
       - --without-x
       - --disable-gtk
-      - --with-drivers=ALL
+      - --with-drivers=ALL,HP_CONTRIB,EPSON_CONTRIB,LEXMARK_CONTRIB,BROTHER_CONTRIB,OKI_CONTRIB,JAPAN_CONTRIB,MISC_CONTRIB,ETS_CONTRIB,bj10e,bj200,bjccmyk,bjccolor,bjc600,bjc800,lbp8,lips3
       - --enable-freetype
       - --without-tesseract
       - --datarootdir=/snap/ghostscript-printer-app/current/usr/share/
