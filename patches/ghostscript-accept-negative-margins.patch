@@ -1,0 +1,45 @@
+From: rue19 <shrinjalik@gmail.com>
+Subject: [PATCH] Accept the negative default Margins of printer devices again
+
+Ghostscript 10.08.1 rejects negative values for the "Margins" device
+parameter with a rangecheck error.  But Margins is an offset, and
+offset_margin_values() in gxdevice.h sets it to the negative left and
+top margin, so it is negative by default for every device which has
+such a margin.  When a PDF page sets the page device, the device gets
+its own Margins value back and rejects it, and the job stops with
+"/undefined in --runpdf--".  This hits 57 of the regular printer
+devices, like epson, ljet3, deskjet, laserjet, cdj550, or stcolor.
+PostScript input is not affected.
+
+Only reject values beyond the maximum dimensions, in both directions.
+The check on .HWMargins, which are never negative, stays as it is.
+
+--- a/base/gsdparam.c
++++ b/base/gsdparam.c
+@@ -1852,19 +1852,18 @@
+     }
+ 
+     BEGIN_ARRAY_PARAM(param_read_float_array, "Margins", ma, 2, me) {
+-        /* Don't permit negative margins */
+-        if (ma.data[0] < 0 || ma.data[1] < 0)
+-            ecode = gs_note_error(gs_error_rangecheck);
+-        /* or margins which exceed the maximum dimensions */
++        /* Margins is an offset, and is negative by default for every device
++         * with a non-zero left or top margin (see offset_margin_values() in
++         * gxdevice.h), so only reject values beyond the maximum dimensions */
+ #define max_coord (max_fixed / fixed_1)
+ #if max_coord < max_int
++        if (ma.data[0] > max_coord || ma.data[1] > max_coord ||
++            ma.data[0] < -max_coord || ma.data[1] < -max_coord)
++            ecode = gs_note_error(gs_error_limitcheck);
+         else
+-            if (ma.data[0] > max_coord || ma.data[1] > max_coord)
+-                ecode = gs_note_error(gs_error_limitcheck);
+ #endif
+ #undef max_coord
+-            else
+-                break;
++            break;
+     } END_ARRAY_PARAM(ma, me);
+     BEGIN_ARRAY_PARAM(param_read_float_array, ".HWMargins", hwma, 4, hwme) {
+         /* Don't permit negative hardware margins */
