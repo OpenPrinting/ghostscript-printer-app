@@ -169,6 +169,13 @@ parts:
       - --enable-freetype
       - --without-tesseract
       - --datarootdir=/snap/ghostscript-printer-app/current/usr/share/
+    override-build: |
+      set -eux
+      # Patch for printing PDF files with devices which have a left or top
+      # margin, to be removed when fixed upstream: Ghostscript 10.08.1 rejects
+      # the devices' own (negative) default for the "Margins" parameter
+      patch -p1 < $CRAFT_PROJECT_DIR/patches/ghostscript-accept-negative-margins.patch
+      craftctl default
     build-packages:
       - curl
     stage-packages:
