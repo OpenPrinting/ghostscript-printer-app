@@ -1,0 +1,41 @@
+; Optional SELinux domain for the Ghostscript Printer Application.
+; Based on the ps-printer-app policy by repires. Requires container-selinux.
+; Select this type only for the app container. See README.md for setup.
+
+(type ghostscript_printer_app_t)
+(roletype system_r ghostscript_printer_app_t)
+
+; Same base as udica's "container" template (shipped by container-selinux in
+; /usr/share/udica/templates/base_container.cil): container domain, MCS
+; separated, the runtime may start it.
+(typeattributeset domain (ghostscript_printer_app_t))
+(typeattributeset container_domain (ghostscript_printer_app_t))
+(typeattributeset svirt_sandbox_domain (ghostscript_printer_app_t))
+(typeattributeset mcs_constrained_type (ghostscript_printer_app_t))
+(allow ghostscript_printer_app_t proc_type (file (getattr open read)))
+(allow ghostscript_printer_app_t cpu_online_t (file (getattr open read)))
+(allow container_runtime_t ghostscript_printer_app_t (key (create link read search setattr view write)))
+
+; Network=host: same network access as container_t (udica net_container).
+(typeattributeset sandbox_net_domain (ghostscript_printer_app_t))
+
+; Image files, named volumes and the tmpfs (all container_file_t).
+(allow ghostscript_printer_app_t container_file_t (dir (add_name create getattr ioctl lock open read remove_name rmdir search setattr write)))
+(allow ghostscript_printer_app_t container_file_t (file (append create getattr ioctl lock map open read rename setattr unlink write execute execute_no_trans)))
+(allow ghostscript_printer_app_t container_file_t (lnk_file (read getattr)))
+(allow ghostscript_printer_app_t container_file_t (fifo_file (getattr read write append ioctl lock open)))
+(allow ghostscript_printer_app_t container_file_t (sock_file (append create getattr open read setattr unlink write)))
+
+; Publish queues through Avahi on the host system bus.
+(allow ghostscript_printer_app_t system_dbusd_var_run_t (sock_file (getattr open read write)))
+(allow ghostscript_printer_app_t system_dbusd_t (unix_stream_socket (connectto)))
+(allow ghostscript_printer_app_t system_dbusd_t (dbus (send_msg)))
+(allow system_dbusd_t ghostscript_printer_app_t (dbus (send_msg)))
+(optional ghostscript_printer_app_avahi
+    (allow ghostscript_printer_app_t avahi_t (dbus (send_msg)))
+    (allow avahi_t ghostscript_printer_app_t (dbus (send_msg)))
+)
+
+; USB printers mapped with AddDevice=/--device /dev/bus/usb: libusb opens the
+; usbfs device nodes (usb_device_t) read-write and issues ioctls on them.
+(allow ghostscript_printer_app_t usb_device_t (chr_file (getattr open read write ioctl)))
