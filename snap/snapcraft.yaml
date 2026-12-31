@@ -32,6 +32,14 @@ apps:
     command: scripts/run-ghostscript-printer-app
     plugs: [avahi-control, home, network, network-bind, raw-usb]
 
+# foomatic-rip only runs the command lines and options of PPD files
+# whose hashes it finds in $(datadir)/foomatic/hashes.d. We build it
+# with datadir=/usr/share and make the hashes of the PPDs included in
+# the Snap appear there.
+layout:
+  /usr/share/foomatic:
+    bind: $SNAP/usr/share/foomatic
+
 parts:
   pappl:
     source: https://github.com/michaelrsweet/pappl
@@ -484,14 +492,19 @@ parts:
     override-build: |
       set -eux
       ./autogen.sh
-      ./configure --disable-mutool --enable-ppdc-utils
+      # foomatic-rip only accepts PPD command lines and options whose
+      # hashes are in $(datadir)/foomatic/hashes.d, see the "layout"
+      # above
+      ./configure --disable-mutool --enable-ppdc-utils --datadir=/usr/share
       make foomatic-rip
+      make foomatic-hash
       make gstoraster
       make pdftops
       make rastertoescpx
       make rastertopclx
       mkdir -p $CRAFT_PART_INSTALL
       cp foomatic-rip $CRAFT_PART_INSTALL
+      cp foomatic-hash $CRAFT_PART_INSTALL
       cp gstoraster $CRAFT_PART_INSTALL
       cp pdftops $CRAFT_PART_INSTALL
       cp rastertoescpx $CRAFT_PART_INSTALL
@@ -520,6 +533,7 @@ parts:
       - poppler-utils
     organize:
       foomatic-rip: usr/lib/ghostscript-printer-app/filter/foomatic-rip
+      foomatic-hash: usr/bin/foomatic-hash
       gstoraster: usr/lib/ghostscript-printer-app/filter/gstoraster
       pdftops: usr/lib/ghostscript-printer-app/filter/pdftops
       rastertoescpx: usr/lib/ghostscript-printer-app/filter/rastertoescpx
@@ -630,11 +644,17 @@ parts:
       )
       # Pre-build all PPDs from the Foomatic XML data
       FOOMATICDB=usr/share/foomatic foomatic-compiledb -j 4 -t ppd -d ppd `ls -1 usr/share/foomatic/db/source/driver/*.xml | perl -p -e 's:^.*db/source/driver/(\S*)\.xml\s*$:\1\n:'`
+      # Hashes of the foomatic-rip command lines and options of these PPDs
+      mkdir -p $CRAFT_PART_INSTALL/usr/share/foomatic/hashes.d
+      LD_LIBRARY_PATH="$CRAFT_STAGE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" $CRAFT_STAGE/usr/bin/foomatic-hash --ppd-paths $PWD/ppd $CRAFT_PART_BUILD/foomatic-values.txt $CRAFT_PART_INSTALL/usr/share/foomatic/hashes.d/foomatic.hashes
       # Compress the Foomatic PPDs in a self-extracting archive
       $CRAFT_STAGE/bin/pyppd -v -o foomatic-ppds ppd
       rm -rf ppd
       # Compress the manufacturer PPDs in a self-extracting archive
       mv usr/share/foomatic/db/source/PPD ppd
+      # Hashes of the foomatic-rip command lines and options of these PPDs
+      mkdir -p $CRAFT_PART_INSTALL/usr/share/foomatic/hashes.d
+      LD_LIBRARY_PATH="$CRAFT_STAGE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" $CRAFT_STAGE/usr/bin/foomatic-hash --ppd-paths $PWD/ppd $CRAFT_PART_BUILD/foomatic-values.txt $CRAFT_PART_INSTALL/usr/share/foomatic/hashes.d/manufacturer.hashes
       $CRAFT_STAGE/bin/pyppd -v -o manufacturer-ppds ppd
     build-packages:
       - perl-base
@@ -650,13 +670,15 @@ parts:
     stage:
       - usr/bin
       - usr/share/ppd
+      - usr/share/foomatic/hashes.d
     prime:
       - usr/bin/xz
       - -usr/bin/pdb3
       - -usr/bin/pydoc3
       - -usr/bin/pygettext3
       - usr/share/ppd
-    after: [pyppd]
+      - usr/share/foomatic/hashes.d
+    after: [pyppd, cups-filters]
 
   hplip:
     # We need only the hpijs executable (for the Foomatic PPDs HPIJS is used
@@ -1055,6 +1077,9 @@ parts:
       for model in `cat Makefile | grep install-usermap | cut -d j -f 2 | cut -d ' ' -f 1`; do
         rm ppd/HP-LaserJet_$model.ppd
       done
+      # Hashes of the foomatic-rip command lines and options of these PPDs
+      mkdir -p $CRAFT_PART_INSTALL/usr/share/foomatic/hashes.d
+      LD_LIBRARY_PATH="$CRAFT_STAGE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" $CRAFT_STAGE/usr/bin/foomatic-hash --ppd-paths $PWD/ppd $CRAFT_PART_BUILD/foomatic-values.txt $CRAFT_PART_INSTALL/usr/share/foomatic/hashes.d/foo2zjs.hashes
       # Compress the included PPD files
       $CRAFT_STAGE/bin/pyppd -v -o foo2zjs-ppds ppd
       rm -rf ppd
@@ -1070,8 +1095,9 @@ parts:
       - usr/bin/*
       - usr/lib/ghostscript-printer-app/filter/command2foo2lava-pjl
       - usr/share/ppd/foo2zjs-ppds
+      - usr/share/foomatic/hashes.d
       - usr/share/foo2*
-    after: [cups, pyppd]
+    after: [cups, pyppd, cups-filters]
 
   fxlinuxprint:
     # Upstream source is not available any more, using Debian packaging
@@ -1157,6 +1183,9 @@ parts:
       rm -rf $CRAFT_PART_INSTALL/usr/share/cups
       # Compress the PPD files
       ( cd $CRAFT_PART_INSTALL
+        # Hashes of the foomatic-rip command lines and options of these PPDs
+        mkdir -p $CRAFT_PART_INSTALL/usr/share/foomatic/hashes.d
+        LD_LIBRARY_PATH="$CRAFT_STAGE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" $CRAFT_STAGE/usr/bin/foomatic-hash --ppd-paths $PWD/ppd $CRAFT_PART_BUILD/foomatic-values.txt $CRAFT_PART_INSTALL/usr/share/foomatic/hashes.d/m2300w.hashes
         $CRAFT_STAGE/bin/pyppd -v -o m2300w-ppds ppd
         rm -rf ppd
         mkdir -p $CRAFT_PART_INSTALL/usr/share/ppd
@@ -1170,8 +1199,9 @@ parts:
     prime:
       - usr/bin/*
       - usr/share/ppd/m2300w-ppds
+      - usr/share/foomatic/hashes.d
       - usr/share/m2300w/*
-    after: [cups, pyppd]
+    after: [cups, pyppd, cups-filters]
 
   printer-driver-oki:
     # There is no Debian packaging GIT, using "Upstream" GIT from
@@ -1255,6 +1285,9 @@ parts:
       perl -p -i -e 's,(\-sDEVICE=ijs),-dNOINTERPOLATE \1,' *.ppd
       # Compress the PPD files
       cd ..
+      # Hashes of the foomatic-rip command lines and options of these PPDs
+      mkdir -p $CRAFT_PART_INSTALL/usr/share/foomatic/hashes.d
+      LD_LIBRARY_PATH="$CRAFT_STAGE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" $CRAFT_STAGE/usr/bin/foomatic-hash --ppd-paths $PWD/ppd $CRAFT_PART_BUILD/foomatic-values.txt $CRAFT_PART_INSTALL/usr/share/foomatic/hashes.d/pxljr.hashes
       $CRAFT_STAGE/bin/pyppd -v -o pxljr-ppds ppd
       rm -rf ppd
       mkdir -p $CRAFT_PART_INSTALL/usr/share/ppd
@@ -1272,7 +1305,8 @@ parts:
       - usr/bin/ijs_pxljr
       - usr/lib/*/libijs*.so*
       - usr/share/ppd/pxljr-ppds
-    after: [cups, pyppd]
+      - usr/share/foomatic/hashes.d
+    after: [cups, pyppd, cups-filters]
 
   rastertosag-gdi:
     # Upstream source is still available but to include Debian's patches, we
@@ -1397,6 +1431,9 @@ parts:
       rm -rf $CRAFT_PART_INSTALL/usr/share/foomatic
       FOOMATICDB=foomatic-db foomatic-compiledb -j 2 -t ppd -d ppd `ls -1 foomatic-db/db/source/driver/*ptouch*.xml | perl -p -e 's:^.*db/source/driver/(\S*)\.xml\s*$:\1\n:'`
       rm -rf foomatic-db
+      # Hashes of the foomatic-rip command lines and options of these PPDs
+      mkdir -p $CRAFT_PART_INSTALL/usr/share/foomatic/hashes.d
+      LD_LIBRARY_PATH="$CRAFT_STAGE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" $CRAFT_STAGE/usr/bin/foomatic-hash --ppd-paths $PWD/ppd $CRAFT_PART_BUILD/foomatic-values.txt $CRAFT_PART_INSTALL/usr/share/foomatic/hashes.d/ptouch.hashes
       $CRAFT_STAGE/bin/pyppd -v -o ptouch-ppds ppd
       rm -rf ppd
       mkdir -p $CRAFT_PART_INSTALL/usr/share/ppd
@@ -1411,7 +1448,8 @@ parts:
     prime:
       - usr/lib/ghostscript-printer-app/filter/rastertoptch
       - usr/share/ppd/ptouch-ppds
-    after: [cups, pyppd]
+      - usr/share/foomatic/hashes.d
+    after: [cups, pyppd, cups-filters]
 
   ghostscript-printer-app:
     plugin: make
