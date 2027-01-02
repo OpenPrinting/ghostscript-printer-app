@@ -53,16 +53,16 @@ CFLAGS		+=	`pkg-config --cflags $(PAPPL_PKG)` $(CUPS_CFLAGS) `pkg-config --cflag
 ifdef VERSION
 CFLAGS		+=	-DSYSTEM_VERSION_STR="\"$(VERSION)\""
 ifndef MAJOR
-MAJOR		=	`echo $(VERSION) | perl -p -e 's/^0*(\d+).*$$/\1/'`
+MAJOR		=	`perl -e 'print ((shift // "") =~ /^0*(\d+)/ ? $$1 : 0)' $(VERSION)`
 endif
 ifndef MINOR
-MINOR		=	`echo $(VERSION) | perl -p -e 's/^\d+\D+0*(\d+).*$$/\1/'`
+MINOR		=	`perl -e 'print ((shift // "") =~ /^\d+\D+0*(\d+)/ ? $$1 : 0)' $(VERSION)`
 endif
 ifndef PATCH
-PATCH		=	`echo $(VERSION) | perl -p -e 's/^\d+\D+\d+\D+0*(\d+).*$$/\1/'`
+PATCH		=	`perl -e 'print ((shift // "") =~ /^\d+\D+\d+\D+0*(\d+)/ ? $$1 : 0)' $(VERSION)`
 endif
 ifndef PACKAGE
-PACKAGE		=	`echo $(VERSION) | perl -p -e 's/^\d+\D+\d+\D+\d+\D+0*(\d+).*$$/\1/'`
+PACKAGE		=	`perl -e 'print ((shift // "") =~ /^\d+\D+\d+\D+\d+\D+0*(\d+)/ ? $$1 : 0)' $(VERSION)`
 endif
 endif
 ifdef MAJOR
