@@ -44,7 +44,10 @@ endif
 # PAPPL detection: prioritize PAPPL 2.x (pappl2), fallback to PAPPL 1.x (pappl)
 PAPPL_PKG	:=	$(shell pkg-config --exists pappl2 && echo pappl2 || echo pappl)
 
-unitdir 	:=	$(DESTDIR)`pkg-config --variable=systemdsystemunitdir systemd 2>/dev/null || echo ""`
+SYSTEMD_UNITDIR := $(shell pkg-config --variable=systemdsystemunitdir systemd 2>/dev/null)
+ifneq ($(SYSTEMD_UNITDIR),)
+unitdir 	:=	$(DESTDIR)$(SYSTEMD_UNITDIR)
+endif
 
 
 # Compiler/linker options...
